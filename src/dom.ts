@@ -343,3 +343,15 @@ export function clickElement(element: HTMLElement) {
     element.focus({preventScroll: true});
     element.click();
 }
+
+/** The items of the open menu `scope`, top to bottom, leaving out disabled ones. */
+export function findMenuItems(scope: Element): ReadonlyArray<HTMLElement> {
+    return Array.from(walkRendered(scope)).filter(
+        (element): element is HTMLElement =>
+            element instanceof HTMLElement &&
+            element.matches('[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]') &&
+            element.getAttribute('aria-disabled') !== 'true' &&
+            !element.hasAttribute('disabled') &&
+            element.getClientRects().length > 0,
+    );
+}

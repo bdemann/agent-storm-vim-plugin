@@ -24,6 +24,8 @@ import {
 import {
     findDeepActiveElement,
     findLargestScrollable,
+    findMenuItems,
+    isComposedDescendant,
     findScopeRoot,
     isEditable,
     hasOwnKeys,
@@ -689,28 +691,76 @@ function startHintMode(action: HintAction) {
     updateIndicator();
 }
 
-/** Sends a key to the open menu, which handles arrows, Enter, and Escape itself. */
-function pressInMenu(key: string) {
-    const target = findDeepActiveElement() || findScopeRoot();
-    target.dispatchEvent(
-        new KeyboardEvent('keydown', {
-            key,
-            code: key,
+let menuCursor: HTMLElement | undefined;
+
+/** Outlines and focuses the menu item `j` and `k` are on, so it shows and Enter would pick it. */
+function placeMenuCursor(item: HTMLElement | undefined) {
+    menuCursor?.style.removeProperty('outline');
+    menuCursor?.style.removeProperty('outline-offset');
+    menuCursor = item;
+    if (item) {
+        item.style.outline = `2px solid ${highlightColor}`;
+        item.style.outlineOffset = '-2px';
+        item.focus({preventScroll: true});
+        item.scrollIntoView({block: 'nearest'});
+    }
+}
+
+/** The open menu's items and the one the cursor is on. */
+function readMenuCursor() {
+    const scope = findScopeRoot();
+    const items = scope instanceof Element ? findMenuItems(scope) : [];
+    const active = findDeepActiveElement();
+    const current = items.findIndex((item) => {
+        return item === menuCursor || (!!active && isComposedDescendant(active, item));
+    });
+    return {
+        scope,
+        items,
+        current,
+    };
+}
+
+function moveMenuCursor(offset: number) {
+    const {items, current} = readMenuCursor();
+    if (!items.length) {
+        return;
+    }
+    const index =
+        current < 0
+            ? offset > 0
+                ? Math.min(offset, items.length) - 1
+                : items.length + Math.max(offset, -items.length)
+            : Math.min(Math.max(current + offset, 0), items.length - 1);
+    placeMenuCursor(items[index]);
+}
+
+function pickMenuCursor() {
+    const {items, current} = readMenuCursor();
+    const item = items[current];
+    if (item) {
+        placeMenuCursor(undefined);
+        item.click();
+    }
+}
+
+/** Closes the open menu the way a click outside it does. */
+function closeMenu() {
+    const {scope} = readMenuCursor();
+    placeMenuCursor(undefined);
+    document.body.dispatchEvent(
+        new PointerEvent('pointerdown', {
             bubbles: true,
             composed: true,
-            cancelable: true,
         }),
     );
+    if (scope instanceof HTMLElement && scope.matches(':popover-open')) {
+        scope.hidePopover();
+    }
 }
 
 function times(count: number | undefined) {
     return count ?? 1;
-}
-
-function repeat(count: number | undefined, run: () => void) {
-    for (let index = 0; index < times(count); index++) {
-        run();
-    }
 }
 
 const allContexts = [
@@ -1103,25 +1153,28 @@ export const bindings: ReadonlyArray<Binding> = [
         keys: ['j'],
         description: 'Menu: next item',
         contexts: [KeyContext.Menu],
-        run: ({count}) => repeat(count, () => pressInMenu('ArrowDown')),
+        run: ({count}) => moveMenuCursor(times(count)),
     },
     {
         keys: ['k'],
         description: 'Menu: previous item',
         contexts: [KeyContext.Menu],
-        run: ({count}) => repeat(count, () => pressInMenu('ArrowUp')),
+        run: ({count}) => moveMenuCursor(-times(count)),
     },
     {
-        keys: ['l'],
+        keys: [
+            'l',
+            '<CR>',
+        ],
         description: 'Menu: pick the item',
         contexts: [KeyContext.Menu],
-        run: () => pressInMenu('Enter'),
+        run: pickMenuCursor,
     },
     {
         keys: ['h'],
         description: 'Menu: close',
         contexts: [KeyContext.Menu],
-        run: () => pressInMenu('Escape'),
+        run: closeMenu,
     },
     {
         keys: ['g?'],
