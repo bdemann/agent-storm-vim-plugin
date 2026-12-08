@@ -54,8 +54,11 @@ export const commonControls: ReadonlyArray<HelpSection> = [
                 description: 'While typing: delete the word / character / line before the caret',
             },
             {
-                keys: ['<C-Bslash><C-n>'],
-                description: 'Leave a terminal or the Notes editor, which use Esc themselves',
+                keys: [
+                    '<Esc><Esc>',
+                    '<C-Bslash><C-n>',
+                ],
+                description: 'Leave a terminal or the Notes editor: Esc twice quickly (the first still reaches it)',
             },
             {
                 keys: ['<C-c>'],

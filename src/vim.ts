@@ -64,6 +64,8 @@ type Binding = Readonly<{
 }>;
 
 const scrollStep = 60;
+/** How soon a second Escape must follow the first to leave a terminal or editor, like a double-click. */
+const doubleEscapeMs = 400;
 const highlightColor = '#ffc542';
 
 const state: {
@@ -72,6 +74,8 @@ const state: {
     help: HTMLElement | undefined;
     /** Set after `<C-\>` in a terminal, waiting for `<C-n>`. */
     isTerminalEscapePending: boolean;
+    /** When Escape was last pressed in a terminal or editor, for leaving with a quick second one. */
+    lastOwnKeysEscapeAt: number;
     /**
      * Whether the chat box or a terminal may hold focus. The app focuses the chat box whenever a
      * chat shows, so outside insert mode that focus is taken back.
@@ -92,6 +96,7 @@ const state: {
     hints: undefined,
     help: undefined,
     isTerminalEscapePending: false,
+    lastOwnKeysEscapeAt: 0,
     isInsertMode: false,
     currentGroupId: undefined,
     lastEditable: undefined,
@@ -1272,6 +1277,19 @@ function editInInsertMode(target: Element, key: string) {
 /** Keys typed in a text box. Returns whether the key was handled here. */
 function handleInsertKey(event: KeyboardEvent, key: string, target: Element) {
     if (hasOwnKeys(target)) {
+        if (key === '<Esc>') {
+            const now = performance.now();
+            if (now - state.lastOwnKeysEscapeAt < doubleEscapeMs) {
+                /** The first Escape went to the terminal or editor; this quick second one leaves it. */
+                state.lastOwnKeysEscapeAt = 0;
+                swallow(event);
+                leaveInsertMode(target);
+                return;
+            }
+            state.lastOwnKeysEscapeAt = now;
+        } else {
+            state.lastOwnKeysEscapeAt = 0;
+        }
         if (state.isTerminalEscapePending && key === '<C-n>') {
             swallow(event);
             leaveInsertMode(target);

@@ -34,7 +34,7 @@ In Settings > Plugins > Vim:
 
 - **Normal**: the default. Keys below apply. The app focuses the chat box whenever a chat shows; the plugin takes that focus back, so nothing types into it until you enter insert mode.
 - **Insert**: `i` or `a` (or a mouse click on the chat box or a terminal) to type there. `<Esc>` or `<C-[>` leaves. Escape no longer interrupts a running agent from the chat box; use `<C-c>` in normal mode. Escape still closes the chat box's `/` menu first.
-- **Terminal / Editor**: insert mode in a terminal or a code editor like the Notes tab (which can run its own vim keys). It gets every key, Escape included. `<C-\><C-n>` leaves, as in Neovim.
+- **Terminal / Editor**: insert mode in a terminal or a code editor like the Notes tab (which can run its own vim keys). It gets every key, Escape included. Escape twice quickly (within 400 ms) leaves, and so does `<C-\><C-n>`, as in Neovim.
 - **Threads**: `<C-h>` from the leftmost pane moves a cursor into the thread list. `j` `k` move it (a closed folder is one line), `<CR>` `o` open the thread and go back to its pane or start a new thread in a folder, `O` starts a new thread in the cursor's folder, `za` `zo` `zc` `zR` `zM` fold, `h` `l` close and open folders like a file tree, `<Esc>` or `<C-l>` go back without opening.
 - **Hints**: after `f`, type a hint's letters to click it. `<Esc>` cancels.
 
