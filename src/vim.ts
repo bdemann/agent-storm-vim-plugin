@@ -771,12 +771,12 @@ function startThreadInCursorFolder() {
 let noticeTimeout: ReturnType<typeof setTimeout> | undefined;
 
 /** Shows a message in the mode indicator for a few seconds. */
-function showNotice(text: string) {
+function showNotice(text: string, color = '#ff8080') {
     if (!indicator) {
         return;
     }
     indicator.textContent = text;
-    indicator.style.color = '#ff8080';
+    indicator.style.color = color;
     clearTimeout(noticeTimeout);
     noticeTimeout = setTimeout(updateIndicator, 4000);
 }
@@ -865,6 +865,9 @@ function startHintMode(action: HintAction) {
         characters: defaultHintCharacters,
         beforeFocusInput() {
             state.isInsertMode = true;
+        },
+        onActivate(target) {
+            showNotice(`${action}: ${describeElement(target)}`, '#8fd18f');
         },
         onEnd() {
             state.hints = undefined;

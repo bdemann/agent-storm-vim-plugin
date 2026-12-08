@@ -1,5 +1,6 @@
 import {
     clickElement,
+    findComposedAncestor,
     findClickables,
     findRightClickables,
     findScopeRoot,
@@ -28,12 +29,15 @@ export function startHints({
     action,
     characters,
     beforeFocusInput,
+    onActivate,
     onEnd,
 }: Readonly<{
     action: HintAction;
     characters: string;
     /** Runs before a picked text box takes focus, so typing in it counts as insert mode. */
     beforeFocusInput(): void;
+    /** Runs after a picked hint acted on `target`, to show what it hit. */
+    onActivate(target: HTMLElement): void;
     onEnd(): void;
 }>): HintSession | undefined {
     const scope = findScopeRoot();
@@ -91,23 +95,15 @@ export function startHints({
             target.dispatchEvent(new MouseEvent('mouseover', {bubbles: true, composed: true}));
             target.dispatchEvent(new MouseEvent('mouseenter', {composed: true}));
         } else if (action === HintAction.ContextMenu) {
-            const rect = target.getBoundingClientRect();
-            target.dispatchEvent(
-                new MouseEvent('contextmenu', {
-                    bubbles: true,
-                    composed: true,
-                    cancelable: true,
-                    button: 2,
-                    clientX: rect.left + rect.width / 2,
-                    clientY: rect.top + rect.height / 2,
-                }),
-            );
+            rightClick(target);
         } else if (isEditable(target)) {
             beforeFocusInput();
             target.focus();
         } else {
+            resetRightClickSuppression(target);
             clickElement(target);
         }
+        onActivate(target);
     }
 
     return {
@@ -149,4 +145,44 @@ export function startHints({
         },
         cancel: end,
     };
+}
+
+function createMouseInit(target: HTMLElement, button: number) {
+    const rect = target.getBoundingClientRect();
+    return {
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        button,
+        buttons: button === 2 ? 2 : 1,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2,
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+    };
+}
+
+/**
+ * A right-click as a mouse makes it. Vira's menus open on the right button's press, not on the
+ * `contextmenu` event, which other menus listen for instead.
+ */
+function rightClick(target: HTMLElement) {
+    const init = createMouseInit(target, 2);
+    target.dispatchEvent(new PointerEvent('pointerdown', init));
+    target.dispatchEvent(new MouseEvent('mousedown', init));
+    target.dispatchEvent(new PointerEvent('pointerup', {...init, buttons: 0}));
+    target.dispatchEvent(new MouseEvent('mouseup', {...init, buttons: 0}));
+    target.dispatchEvent(new MouseEvent('contextmenu', init));
+}
+
+/**
+ * After a right-click, vira's menu anchor swallows the next click until a new press, so a hint's
+ * click right after copying a link from its menu would do nothing. A press on the anchor resets it.
+ */
+function resetRightClickSuppression(target: HTMLElement) {
+    const anchor = findComposedAncestor(target, '.dropdown-wrapper');
+    if (anchor) {
+        target.dispatchEvent(new PointerEvent('pointerdown', createMouseInit(target, 0)));
+    }
 }
