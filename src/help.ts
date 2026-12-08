@@ -220,6 +220,39 @@ export const commonControls: ReadonlyArray<HelpSection> = [
         ],
     },
     {
+        title: 'Menus',
+        entries: [
+            {
+                keys: [
+                    'j',
+                    'k',
+                ],
+                description: 'Move through the items',
+            },
+            {
+                keys: [
+                    'l',
+                    '<CR>',
+                ],
+                description: 'Pick the item',
+            },
+            {
+                keys: [
+                    'h',
+                    '<Esc>',
+                ],
+                description: 'Close the menu',
+            },
+            {
+                keys: [
+                    '<C-n>',
+                    '<C-p>',
+                ],
+                description: "In a menu's search box: go to the items. <CR> picks the first match",
+            },
+        ],
+    },
+    {
         title: 'Reading',
         entries: [
             {

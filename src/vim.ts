@@ -1521,6 +1521,29 @@ function handleInsertKey(event: KeyboardEvent, key: string, target: Element) {
         swallow(event);
         return;
     }
+    const scope = findScopeRoot();
+    if (scope instanceof Element && !(scope instanceof HTMLDialogElement) && isComposedDescendant(target, scope)) {
+        /** A search box in a menu, like Info's labels: reach the items without leaving the keyboard. */
+        if (key === '<C-n>' || key === '<C-j>' || key === '<Down>' || key === '<Tab>') {
+            swallow(event);
+            moveMenuCursor(1);
+            return;
+        }
+        if (key === '<C-p>' || key === '<C-k>' || key === '<Up>' || key === '<S-Tab>') {
+            swallow(event);
+            moveMenuCursor(-1);
+            return;
+        }
+        if (key === '<CR>') {
+            /** The item the cursor is on, else the first one the search left. */
+            swallow(event);
+            const {items, current} = readMenuCursor();
+            const item = items[current < 0 ? 0 : current];
+            placeMenuCursor(undefined);
+            item?.click();
+            return;
+        }
+    }
     if (key === '<CR>' && target === findSidebarSearch()) {
         /** The app's Enter opens the first result and clears the search; keep it instead. */
         swallow(event);
