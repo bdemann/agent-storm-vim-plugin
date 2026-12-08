@@ -95,6 +95,13 @@ export const commonControls: ReadonlyArray<HelpSection> = [
             },
             {
                 keys: [
+                    't',
+                    '<C-w>v',
+                ],
+                description: 'New tab here / in a split to the right. j / k / l pick from the menu',
+            },
+            {
+                keys: [
                     '<C-w>w',
                     '<C-w>W',
                 ],

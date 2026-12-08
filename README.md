@@ -51,6 +51,7 @@ The bottom-right corner shows the mode and any keys typed so far. Press `?` for 
 | `J` `K` | Next, previous thread in the sidebar |
 | `gt` `gT`, `{n}gt` | Next, previous tab in the focused split, tab n |
 | `<C-w>h/j/k/l`, `<C-h/j/k/l>` | Focus the split (or sidebar) in that direction |
+| `t`, `<C-w>v` | New tab in this tab group, in a split to the right (pick from the menu with `j` `k` `l`) |
 | `<C-w>w` `<C-w>W` | Focus the next, previous split (tab group) |
 | `i` `a` | Insert mode in the chat box or terminal, at or after the caret |
 | `I` `A` | Insert at the start, end of the line |

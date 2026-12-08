@@ -276,3 +276,16 @@ export function findGroupQuestion(group: PaneGroup):
 export function findNewThreadButton(folder: Element | undefined): HTMLElement | undefined {
     return folder?.parentElement?.querySelector<HTMLElement>('button.new-thread') || undefined;
 }
+
+/**
+ * The group's strip buttons that open the new-tab menu: `newTab` is the "+" button, `split` the
+ * "New tab in right split" one beside it.
+ */
+export function findNewTabButton(group: PaneGroup, kind: 'newTab' | 'split'): HTMLElement | undefined {
+    const triggers = Array.from(
+        group.element.querySelectorAll(':scope div.strip-actions > vira-menu-trigger'),
+    );
+    const trigger = triggers[kind === 'newTab' ? 0 : 1];
+    const button = trigger?.querySelector<HTMLElement>('[slot="vira-menu-trigger-trigger"]');
+    return button?.shadowRoot?.querySelector<HTMLElement>('button') || button || undefined;
+}

@@ -8,6 +8,7 @@ import {
     findGroupInput,
     findGroupOf,
     findGroupQuestion,
+    findNewTabButton,
     findNewThreadButton,
     findGroupScroller,
     findPaneGroups,
@@ -533,6 +534,18 @@ function submitQuestion() {
     return true;
 }
 
+/** Opens the current group's new-tab menu, where `j`, `k`, and `l` pick what to open. */
+function openNewTabMenu(kind: 'newTab' | 'split') {
+    const group = findCurrentGroup();
+    const button = group && findNewTabButton(group, kind);
+    if (!group || !button) {
+        showNotice(kind === 'split' ? 'no split button in this tab group' : 'no new-tab button here');
+        return;
+    }
+    state.currentGroupId = group.groupId;
+    button.click();
+}
+
 /** Moves from the search box to its first result, keeping the query. */
 function moveFromSearchToResults() {
     const items = findSidebarItems();
@@ -901,6 +914,18 @@ export const bindings: ReadonlyArray<Binding> = [
         description: 'Go to the split to the right',
         contexts: appContexts,
         run: () => moveWindow('right'),
+    },
+    {
+        keys: ['t'],
+        description: 'New tab in this tab group: opens the menu to pick a chat, shell, notes, ...',
+        contexts: [KeyContext.Main],
+        run: () => openNewTabMenu('newTab'),
+    },
+    {
+        keys: ['<C-w>v'],
+        description: 'New tab in a split to the right',
+        contexts: appContexts,
+        run: () => openNewTabMenu('split'),
     },
     {
         keys: ['<C-w>W'],
