@@ -1,6 +1,6 @@
 {
     "name": "agent-storm-vim-plugin",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Vim keybindings for navigating all of Agent Storm: threads, tabs, scrolling, and Vimium-style hints for everything else.",
     "keywords": [
         "agent-storm",
