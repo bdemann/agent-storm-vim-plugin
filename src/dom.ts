@@ -5,7 +5,7 @@
 
 /** Whether an open popover is a menu, not a tooltip, which keys shouldn't be trapped in. */
 function isMenu(popover: Element) {
-    for (const element of walkDeep(popover)) {
+    for (const element of walkRendered(popover)) {
         if (element.localName === 'vira-menu' || element.matches('[role="menu"], [role="menuitem"]')) {
             return true;
         }
@@ -31,6 +31,33 @@ export function findScopeRoot(): Element | Document {
         }
     }
     return found || document;
+}
+
+/**
+ * Every element shown under `root`, the way it renders: a shadow host's shadow root instead of its
+ * own children, and each slot's assigned elements where the slot is. Unlike {@link walkDeep}, this
+ * finds the menu items a popover shows through a slot. Walks the whole page for the document.
+ */
+export function* walkRendered(root: ParentNode): Generator<Element> {
+    if (root instanceof Document) {
+        yield* walkDeep(root);
+        return;
+    }
+    const children =
+        root instanceof Element && root.shadowRoot
+            ? Array.from(root.shadowRoot.children)
+            : Array.from(root.children);
+    for (const child of children) {
+        if (child instanceof HTMLSlotElement) {
+            for (const assigned of child.assignedElements({flatten: true})) {
+                yield assigned;
+                yield* walkRendered(assigned);
+            }
+        } else {
+            yield child;
+            yield* walkRendered(child);
+        }
+    }
 }
 
 /** Every element under `root`, its open shadow roots' elements included, in document order. */
@@ -242,7 +269,7 @@ function isPointerTarget(element: Element) {
  */
 export function findClickables(root: ParentNode): ReadonlyArray<HTMLElement> {
     const candidates: HTMLElement[] = [];
-    for (const element of walkDeep(root)) {
+    for (const element of walkRendered(root)) {
         if (!(element instanceof HTMLElement) || element.closest('[data-vim-plugin]')) {
             continue;
         }
@@ -294,7 +321,7 @@ export function findScrollableAncestor(element: Element | undefined): Element | 
 export function findLargestScrollable(root: ParentNode): Element | undefined {
     let best: Element | undefined;
     let bestArea = 0;
-    for (const element of walkDeep(root)) {
+    for (const element of walkRendered(root)) {
         if (!isScrollable(element) || !isOnScreen(element) || isInTerminal(element)) {
             continue;
         }
