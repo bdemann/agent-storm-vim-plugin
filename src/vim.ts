@@ -1,4 +1,11 @@
-import {selectTab, type AppServices} from '@agent-storm/core/frontend';
+import {SplitEdge} from '@agent-storm/common';
+import {
+    findTabGroupId,
+    moveTab,
+    selectTab,
+    splitTab,
+    type AppServices,
+} from '@agent-storm/core/frontend';
 import {
     findActiveThreadRow,
     findActivityTabs,
@@ -267,6 +274,152 @@ function switchTab({
     });
 }
 
+/** The tab layout holding `group`, by its key in the app's tab layouts. */
+function findGroupLayout(group: PaneGroup, services: Readonly<AppServices>) {
+    const displayedTabId = group.displayedTabId;
+    const tabLayouts = services.uiLayout.value.layout?.tabLayouts || {};
+    const layoutKey =
+        displayedTabId &&
+        Object.keys(tabLayouts).find((key) => {
+            return tabLayouts[key]?.groups[group.groupId]?.tabIds.includes(displayedTabId);
+        });
+    const tabIds = layoutKey ? tabLayouts[layoutKey]?.groups[group.groupId]?.tabIds : undefined;
+    return layoutKey && tabIds && displayedTabId
+        ? {
+              layoutKey,
+              tabIds,
+              displayedTabId,
+          }
+        : undefined;
+}
+
+const directionEdges: Readonly<Record<Direction, SplitEdge>> = {
+    left: SplitEdge.Left,
+    right: SplitEdge.Right,
+    up: SplitEdge.Top,
+    down: SplitEdge.Bottom,
+};
+
+/**
+ * Moves the current tab into another group: the one in `direction`, like vim's `<C-w>L`, or the
+ * next or previous one in order. With no group that way, splits it off on that side instead.
+ */
+function moveTabToGroup(
+    target: Readonly<{direction: Direction} | {offset: number}>,
+    services: Readonly<AppServices>,
+) {
+    const groups = findPaneGroups();
+    const group = findCurrentGroup(groups);
+    const found = group && findGroupLayout(group, services);
+    if (!group || !found) {
+        return;
+    }
+    const others = groups.filter((candidate) => candidate !== group);
+    const targetGroup =
+        'direction' in target
+            ? pickInDirection({
+                  from: group.element.getBoundingClientRect(),
+                  candidates: others.map((candidate) => ({
+                      rect: candidate.element.getBoundingClientRect(),
+                      group: candidate,
+                  })),
+                  direction: target.direction,
+              })?.group
+            : groups.length > 1
+              ? groups[(groups.indexOf(group) + target.offset + groups.length) % groups.length]
+              : undefined;
+    const {layoutKey, displayedTabId} = found;
+    blurActive();
+    if (targetGroup) {
+        state.currentGroupId = targetGroup.groupId;
+        services.uiLayout.updateTabLayout({
+            folder: layoutKey,
+            update: (layout) => {
+                return (
+                    layout &&
+                    moveTab(layout, {
+                        tabId: displayedTabId,
+                        groupId: targetGroup.groupId,
+                        index: layout.groups[targetGroup.groupId]?.tabIds.length ?? 0,
+                    })
+                );
+            },
+        });
+    } else if ('direction' in target) {
+        if (found.tabIds.length < 2) {
+            showNotice("it's the group's only tab, so there's nothing to split off");
+            return;
+        }
+        services.uiLayout.updateTabLayout({
+            folder: layoutKey,
+            update: (layout) => {
+                if (!layout) {
+                    return layout;
+                }
+                const split = splitTab(layout, {
+                    tabId: displayedTabId,
+                    groupId: group.groupId,
+                    edge: directionEdges[target.direction],
+                });
+                state.currentGroupId = split.activeGroupId;
+                return split;
+            },
+        });
+    }
+}
+
+/** Stops waiting for a tab picked from the new-tab menu, from `<C-w>v` or `<C-w>s`. */
+let stopWaitingForNewTab: (() => void) | undefined;
+
+/**
+ * Opens the new-tab menu, then moves whatever tab gets picked into a new split on `edge`, like
+ * vim's `<C-w>v` and `<C-w>s`. The app's own split button only shows in some layouts.
+ */
+function openNewTabInSplit(edge: SplitEdge, services: Readonly<AppServices>) {
+    const group = findCurrentGroup();
+    const found = group && findGroupLayout(group, services);
+    if (!group || !found) {
+        return;
+    }
+    const {layoutKey} = found;
+    const tabIdsBefore = new Set(Object.keys(services.uiLayout.value.layout?.tabLayouts[layoutKey]?.tabs || {}));
+    stopWaitingForNewTab?.();
+    const removeListener = services.uiLayout.listen(false, () => {
+        const tabs = services.uiLayout.value.layout?.tabLayouts[layoutKey]?.tabs || {};
+        const newTabId = Object.keys(tabs).find((tabId) => !tabIdsBefore.has(tabId));
+        if (!newTabId) {
+            return;
+        }
+        stopWaitingForNewTab?.();
+        /** After the app's own update that added the tab has finished. */
+        setTimeout(() => {
+            services.uiLayout.updateTabLayout({
+                folder: layoutKey,
+                update: (layout) => {
+                    if (!layout) {
+                        return layout;
+                    }
+                    const groupId = findTabGroupId(layout, newTabId);
+                    if (!groupId) {
+                        return layout;
+                    }
+                    const split = splitTab(layout, {tabId: newTabId, groupId, edge});
+                    state.currentGroupId = split.activeGroupId;
+                    return split;
+                },
+            });
+        });
+    });
+    /** Gives up if nothing is picked, such as when the menu is closed. */
+    const timeout = setTimeout(() => stopWaitingForNewTab?.(), 60_000);
+    stopWaitingForNewTab = () => {
+        removeListener();
+        clearTimeout(timeout);
+        stopWaitingForNewTab = undefined;
+    };
+    openNewTabMenu('newTab');
+}
+
 /** Moves the keys' focus to `group` without focusing anything in it. */
 function focusGroup(group: PaneGroup) {
     markRow(undefined);
@@ -299,6 +452,45 @@ function leaveSidebar() {
 
 type Direction = 'left' | 'down' | 'up' | 'right';
 
+/** The nearest of `candidates` beside `from` in `direction`, as vim picks the window for `<C-w>l`. */
+function pickInDirection<Candidate extends Readonly<{rect: DOMRect}>>({
+    from,
+    candidates,
+    direction,
+}: Readonly<{
+    from: DOMRect;
+    candidates: ReadonlyArray<Candidate>;
+    direction: Direction;
+}>): Candidate | undefined {
+    const fromX = from.left + from.width / 2;
+    const fromY = from.top + from.height / 2;
+    return candidates
+        .map((candidate) => {
+            const x = candidate.rect.left + candidate.rect.width / 2;
+            const y = candidate.rect.top + candidate.rect.height / 2;
+            const along = {
+                left: fromX - x,
+                right: x - fromX,
+                up: fromY - y,
+                down: y - fromY,
+            }[direction];
+            const isHorizontal = direction === 'left' || direction === 'right';
+            const across = isHorizontal ? y - fromY : x - fromX;
+            /** Only what's beside `from` in that direction: overlapping it across. */
+            const overlap = isHorizontal
+                ? Math.min(from.bottom, candidate.rect.bottom) - Math.max(from.top, candidate.rect.top)
+                : Math.min(from.right, candidate.rect.right) - Math.max(from.left, candidate.rect.left);
+            return {
+                candidate,
+                along,
+                overlap,
+                score: along + Math.abs(across) * 2,
+            };
+        })
+        .filter(({along, overlap}) => along > 1 && overlap > 1)
+        .toSorted((first, second) => first.score - second.score)[0]?.candidate;
+}
+
 /** Moves to the nearest split, or the sidebar, in `direction`, like vim's `<C-w>h`. */
 function moveWindow(direction: Direction) {
     const groups = findPaneGroups();
@@ -309,8 +501,6 @@ function moveWindow(direction: Direction) {
     if (!from) {
         return;
     }
-    const fromX = from.left + from.width / 2;
-    const fromY = from.top + from.height / 2;
     const candidates = [
         ...groups
             .filter((group) => group !== currentGroup)
@@ -329,32 +519,8 @@ function moveWindow(direction: Direction) {
               ]
             : []),
     ];
-    const best = candidates
-        .map((candidate) => {
-            const x = candidate.rect.left + candidate.rect.width / 2;
-            const y = candidate.rect.top + candidate.rect.height / 2;
-            const along = {
-                left: fromX - x,
-                right: x - fromX,
-                up: fromY - y,
-                down: y - fromY,
-            }[direction];
-            const isHorizontal = direction === 'left' || direction === 'right';
-            const across = isHorizontal ? y - fromY : x - fromX;
-            /** Only what's beside `from` in that direction, as vim's windows: overlapping across. */
-            const overlap = isHorizontal
-                ? Math.min(from.bottom, candidate.rect.bottom) - Math.max(from.top, candidate.rect.top)
-                : Math.min(from.right, candidate.rect.right) - Math.max(from.left, candidate.rect.left);
-            return {
-                candidate,
-                along,
-                overlap,
-                score: along + Math.abs(across) * 2,
-            };
-        })
-        .filter(({along, overlap}) => along > 1 && overlap > 1)
-        .toSorted((first, second) => first.score - second.score)[0];
-    best?.candidate.focus();
+    const best = pickInDirection({from, candidates, direction});
+    best?.focus();
 }
 
 function placeSidebarCursor(element: HTMLElement | undefined) {
@@ -978,9 +1144,51 @@ export const bindings: ReadonlyArray<Binding> = [
     },
     {
         keys: ['<C-w>v'],
-        description: 'New tab in a split to the right',
+        description: 'New tab in a split to the right: pick it from the menu',
         contexts: appContexts,
-        run: () => openNewTabMenu('split'),
+        run: ({services}) => openNewTabInSplit(SplitEdge.Right, services),
+    },
+    {
+        keys: ['<C-w>s'],
+        description: 'New tab in a split below: pick it from the menu',
+        contexts: appContexts,
+        run: ({services}) => openNewTabInSplit(SplitEdge.Bottom, services),
+    },
+    {
+        keys: ['<C-w>H'],
+        description: 'Move this tab to the tab group on the left, or split it off to the left',
+        contexts: appContexts,
+        run: ({services}) => moveTabToGroup({direction: 'left'}, services),
+    },
+    {
+        keys: ['<C-w>J'],
+        description: 'Move this tab to the tab group below, or split it off below',
+        contexts: appContexts,
+        run: ({services}) => moveTabToGroup({direction: 'down'}, services),
+    },
+    {
+        keys: ['<C-w>K'],
+        description: 'Move this tab to the tab group above, or split it off above',
+        contexts: appContexts,
+        run: ({services}) => moveTabToGroup({direction: 'up'}, services),
+    },
+    {
+        keys: ['<C-w>L'],
+        description: 'Move this tab to the tab group on the right, or split it off to the right',
+        contexts: appContexts,
+        run: ({services}) => moveTabToGroup({direction: 'right'}, services),
+    },
+    {
+        keys: ['<C-w>m'],
+        description: 'Move this tab to the next tab group',
+        contexts: appContexts,
+        run: ({services}) => moveTabToGroup({offset: 1}, services),
+    },
+    {
+        keys: ['<C-w>M'],
+        description: 'Move this tab to the previous tab group',
+        contexts: appContexts,
+        run: ({services}) => moveTabToGroup({offset: -1}, services),
     },
     {
         keys: ['<C-w>W'],

@@ -100,8 +100,25 @@ export const commonControls: ReadonlyArray<HelpSection> = [
                 keys: [
                     't',
                     '<C-w>v',
+                    '<C-w>s',
                 ],
-                description: 'New tab here / in a split to the right. j / k / l pick from the menu',
+                description: 'New tab here / in a split right / in a split below. j / k / l pick from the menu',
+            },
+            {
+                keys: [
+                    '<C-w>H',
+                    '<C-w>J',
+                    '<C-w>K',
+                    '<C-w>L',
+                ],
+                description: 'Move this tab to the group left / below / above / right, or split it off that way',
+            },
+            {
+                keys: [
+                    '<C-w>m',
+                    '<C-w>M',
+                ],
+                description: 'Move this tab to the next / previous tab group',
             },
             {
                 keys: [
