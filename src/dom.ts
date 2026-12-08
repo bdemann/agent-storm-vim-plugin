@@ -231,7 +231,8 @@ function isUncovered(element: Element) {
     );
 }
 
-const clickableSelector = [
+/** Real controls: what a click is meant for. Anything inside one, like a button's icon, is part of it. */
+const controlSelector = [
     'a[href]',
     'button',
     'input:not([type="hidden"])',
@@ -250,6 +251,13 @@ const clickableSelector = [
     '[role="radio"]',
     '[contenteditable=""]',
     '[contenteditable="true"]',
+].join(',');
+
+/**
+ * Things that are only focusable or draggable, often a wrapper around real controls, like a
+ * right-click menu's anchor around a link. They get a hint only when nothing inside them does.
+ */
+const weakSelector = [
     '[tabindex]:not([tabindex="-1"])',
     '[draggable="true"]',
 ].join(',');
@@ -274,7 +282,9 @@ export function findClickables(root: ParentNode): ReadonlyArray<HTMLElement> {
             continue;
         }
         if (
-            (element.matches(clickableSelector) || isPointerTarget(element)) &&
+            (element.matches(controlSelector) ||
+                element.matches(weakSelector) ||
+                isPointerTarget(element)) &&
             !element.matches(':disabled') &&
             element.getAttribute('aria-disabled') !== 'true'
         ) {
@@ -282,19 +292,18 @@ export function findClickables(root: ParentNode): ReadonlyArray<HTMLElement> {
         }
     }
     const visible = candidates.filter((element) => isOnScreen(element) && isUncovered(element));
-    const semantic = visible.filter((element) => element.matches(clickableSelector));
-    /**
-     * A wrapper that only looks clickable, like `vira-button`, gives way to the real button inside
-     * it. Otherwise the outermost wins, like a tab over its label.
-     */
-    const kept = visible.filter((element) => {
+    const controls = visible.filter((element) => element.matches(controlSelector));
+    return visible.filter((element) => {
+        /** Part of a real control, like a button's icon or label. */
+        if (controls.some((control) => control !== element && isComposedDescendant(element, control))) {
+            return false;
+        }
+        /** A wrapper, like a focusable menu anchor around a link, gives way to what's inside it. */
+        const isControl = element.matches(controlSelector);
         return (
-            element.matches(clickableSelector) ||
-            !semantic.some((inner) => inner !== element && isComposedDescendant(inner, element))
+            isControl ||
+            !visible.some((inner) => inner !== element && isComposedDescendant(inner, element))
         );
-    });
-    return kept.filter((element) => {
-        return !kept.some((other) => other !== element && isComposedDescendant(element, other));
     });
 }
 
