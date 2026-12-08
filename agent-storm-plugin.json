@@ -1,0 +1,16 @@
+{
+    "id": "vim",
+    "name": "Vim",
+    "description": "Vim keys for the whole app: scroll, switch threads and tabs, move between splits, and click anything with Vimium-style hints.",
+    "browserEntry": "browser.js",
+    "coreVersionRange": ">=0.11.0",
+    "panes": [],
+    "activities": [
+        {
+            "id": "vim",
+            "label": "Vim",
+            "isEnabledByDefault": false,
+            "isStartedWithApp": true
+        }
+    ]
+}

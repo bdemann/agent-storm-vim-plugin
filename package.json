@@ -1,0 +1,44 @@
+{
+    "name": "agent-storm-vim-plugin",
+    "version": "0.1.0",
+    "description": "Vim keybindings for navigating all of Agent Storm: threads, tabs, scrolling, and Vimium-style hints for everything else.",
+    "keywords": [
+        "agent-storm",
+        "agent-storm-plugin",
+        "vim",
+        "vimium"
+    ],
+    "homepage": "https://github.com/bdemann/agent-storm-vim-plugin",
+    "bugs": {
+        "url": "https://github.com/bdemann/agent-storm-vim-plugin/issues"
+    },
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/bdemann/agent-storm-vim-plugin.git"
+    },
+    "type": "module",
+    "bin": {
+        "agent-storm-vim-plugin": "bin/install.mjs"
+    },
+    "files": [
+        "bin",
+        "dist",
+        "README.md",
+        "LICENSE"
+    ],
+    "scripts": {
+        "build": "node build.mjs",
+        "test": "node --test 'test/**/*.test.ts'",
+        "typecheck": "node scripts/typecheck.mjs",
+        "prepack": "node build.mjs"
+    },
+    "devDependencies": {
+        "@types/node": "^24.0.0",
+        "esbuild": "0.28.2",
+        "typescript": "6.0.3"
+    },
+    "engines": {
+        "node": ">=22.18"
+    }
+}
