@@ -275,6 +275,24 @@ function isPointerTarget(element: Element) {
  * The elements a hint can click: interactive elements plus anything styled as clickable, on screen
  * and not covered. Nested candidates keep only the outermost, like a button holding an icon.
  */
+/**
+ * Vira's popover anchor: a `<button>` it wraps around whatever opens a menu, such as a link with a
+ * right-click menu. It's a wrapper, so what's inside it should get the hint.
+ */
+function isPopoverAnchor(element: Element) {
+    const root = element.getRootNode();
+    return (
+        element.classList.contains('dropdown-wrapper') &&
+        root instanceof ShadowRoot &&
+        root.host.localName === 'vira-popover-trigger'
+    );
+}
+
+/** A real control, not a wrapper around one. */
+function isControl(element: Element) {
+    return element.matches(controlSelector) && !isPopoverAnchor(element);
+}
+
 export function findClickables(root: ParentNode): ReadonlyArray<HTMLElement> {
     const candidates: HTMLElement[] = [];
     for (const element of walkRendered(root)) {
@@ -292,16 +310,15 @@ export function findClickables(root: ParentNode): ReadonlyArray<HTMLElement> {
         }
     }
     const visible = candidates.filter((element) => isOnScreen(element) && isUncovered(element));
-    const controls = visible.filter((element) => element.matches(controlSelector));
+    const controls = visible.filter(isControl);
     return visible.filter((element) => {
         /** Part of a real control, like a button's icon or label. */
         if (controls.some((control) => control !== element && isComposedDescendant(element, control))) {
             return false;
         }
         /** A wrapper, like a focusable menu anchor around a link, gives way to what's inside it. */
-        const isControl = element.matches(controlSelector);
         return (
-            isControl ||
+            isControl(element) ||
             !visible.some((inner) => inner !== element && isComposedDescendant(inner, element))
         );
     });
