@@ -29,6 +29,7 @@ Then choose "Trust while developing" for Vim in Settings > Plugins. Rebuild afte
 In Settings > Plugins > Vim:
 
 - **Off on phones and tablets** (on by default): no vim keys on a device whose main input is touch. A narrow window on a computer keeps them.
+- **After sending a message**: what happens once Enter sends from the chat box. Keep typing (the default), leave insert mode, or go to the next thread, for working through threads one after another.
 
 ## Modes
 
@@ -62,7 +63,7 @@ The bottom-right corner shows the mode and any keys typed so far. Press `?` for 
 | `<C-c>` | Interrupt the chat's agent (copies while text is selected) |
 | `gi` | Back to the last text box |
 | `/` | Search threads. `<CR>` keeps the search and moves to the results; `<Esc>` clears it |
-| `f` `F` `gh` | Hints to click, right-click, hover |
+| `f` `F` `gh` | Hints to click, right-click (including things that only have a right-click menu), hover |
 | `gs`, `{n}gs` | Next activity in the strip, activity n |
 | `H` `L` | Back, forward |
 | `yy` | Copy the page's link |

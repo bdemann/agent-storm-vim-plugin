@@ -7,7 +7,7 @@ import {
     type AppServices,
 } from '@agent-storm/core/frontend';
 import {html} from 'element-vir';
-import {bindings, startVim} from './vim.ts';
+import {afterSendOptions, bindings, startVim} from './vim.ts';
 
 export const vimPluginId = 'vim';
 
@@ -19,7 +19,38 @@ const vimSettings = definePluginSettings({
             'Turns vim keys off on touch devices, where no keyboard is attached. A narrow window on a computer keeps them.',
         default: true,
     },
+    afterSend: {
+        kind: PluginSettingKind.Select,
+        label: 'After sending a message',
+        description:
+            'What happens once Enter sends a message from the chat box, for working through threads one after another.',
+        options: [
+            {
+                value: afterSendOptions.stay,
+                label: 'Keep typing in the chat box',
+            },
+            {
+                value: afterSendOptions.normal,
+                label: 'Leave insert mode',
+            },
+            {
+                value: afterSendOptions.nextThread,
+                label: 'Go to the next thread',
+            },
+        ],
+        default: afterSendOptions.stay,
+    },
 });
+
+function readVimSettings(services: Readonly<AppServices>) {
+    return resolvePluginSettings({
+        plugin: {
+            id: vimPluginId,
+            settings: vimSettings,
+        },
+        settings: (services.folderData.value.live || services.folderData.value.snapshot)?.settings,
+    });
+}
 
 /** A device whose main input is a finger, like a phone or tablet. */
 const touchQuery = matchMedia('(hover: none) and (pointer: coarse)');
@@ -31,17 +62,13 @@ const touchQuery = matchMedia('(hover: none) and (pointer: coarse)');
 function startWhenAllowed(services: Readonly<AppServices>) {
     let stopVim: (() => void) | undefined;
     function sync() {
-        const {isOffOnMobile} = resolvePluginSettings({
-            plugin: {
-                id: vimPluginId,
-                settings: vimSettings,
-            },
-            settings: (services.folderData.value.live || services.folderData.value.snapshot)
-                ?.settings,
-        });
+        const {isOffOnMobile} = readVimSettings(services);
         const isAllowed = !(isOffOnMobile && touchQuery.matches);
         if (isAllowed && !stopVim) {
-            stopVim = startVim(services);
+            stopVim = startVim({
+                services,
+                readAfterSend: () => readVimSettings(services).afterSend,
+            });
         } else if (!isAllowed && stopVim) {
             stopVim();
             stopVim = undefined;

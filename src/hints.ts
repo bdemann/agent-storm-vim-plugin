@@ -1,4 +1,10 @@
-import {clickElement, findClickables, findScopeRoot, isEditable} from './dom.ts';
+import {
+    clickElement,
+    findClickables,
+    findRightClickables,
+    findScopeRoot,
+    isEditable,
+} from './dom.ts';
 import {createHintLabels} from './keys.ts';
 
 /** What a picked hint does to its element. */
@@ -31,7 +37,8 @@ export function startHints({
     onEnd(): void;
 }>): HintSession | undefined {
     const scope = findScopeRoot();
-    const targets = findClickables(scope);
+    const targets =
+        action === HintAction.ContextMenu ? findRightClickables(scope) : findClickables(scope);
     if (!targets.length) {
         return undefined;
     }

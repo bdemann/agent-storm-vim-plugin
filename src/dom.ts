@@ -355,3 +355,32 @@ export function findMenuItems(scope: Element): ReadonlyArray<HTMLElement> {
             element.getClientRects().length > 0,
     );
 }
+
+/**
+ * Everything under `root` that opens a right-click menu, as the element to send the right-click
+ * to: each vira context-menu trigger's anchor. Many aren't otherwise clickable, like a card or a
+ * header, so plain hints wouldn't label them.
+ */
+export function findContextMenuTargets(root: ParentNode): ReadonlyArray<HTMLElement> {
+    return Array.from(walkRendered(root))
+        .filter((element) => {
+            return (
+                element.localName === 'vira-popover-trigger' &&
+                element.classList.contains('vira-popover-trigger-context-menu')
+            );
+        })
+        .map((trigger) => trigger.shadowRoot?.querySelector<HTMLElement>('.dropdown-wrapper'))
+        .filter((anchor): anchor is HTMLElement => !!anchor && isOnScreen(anchor) && isUncovered(anchor));
+}
+
+/** For `F`: right-click menu anchors, plus clickable things outside them. */
+export function findRightClickables(root: ParentNode): ReadonlyArray<HTMLElement> {
+    const anchors = findContextMenuTargets(root);
+    const others = findClickables(root).filter((element) => {
+        return !anchors.some((anchor) => isComposedDescendant(element, anchor));
+    });
+    return [
+        ...anchors,
+        ...others,
+    ];
+}

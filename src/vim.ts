@@ -70,6 +70,15 @@ type Binding = Readonly<{
     run(params: ActionParams): void | boolean;
 }>;
 
+/** What the "After sending a message" setting can do once Enter sends from the chat box. */
+export const afterSendOptions = {
+    stay: 'stay',
+    normal: 'normal',
+    nextThread: 'nextThread',
+} as const;
+
+export type AfterSend = (typeof afterSendOptions)[keyof typeof afterSendOptions];
+
 const scrollStep = 60;
 /** How soon a second Escape must follow the first to leave a terminal or editor, like a double-click. */
 const doubleEscapeMs = 400;
@@ -98,6 +107,8 @@ const state: {
     insertGrantUntil: number;
     /** Set while moving from search to its results, so leaving the search box keeps the query. */
     isKeepingSearch: boolean;
+    /** The chat box whose Enter may send a message, until the app shows whether it did. */
+    pendingSend: Element | undefined;
 } = {
     typed: [],
     hints: undefined,
@@ -110,6 +121,7 @@ const state: {
     markedRow: undefined,
     insertGrantUntil: 0,
     isKeepingSearch: false,
+    pendingSend: undefined,
 };
 
 /** Text boxes that take focus on their own, and so only hold it in insert mode. */
@@ -1551,6 +1563,15 @@ function handleInsertKey(event: KeyboardEvent, key: string, target: Element) {
         return;
     }
     const composer = findComposerOf(target);
+    /** Enter with something typed and no `/` menu open sends; see `handleSendAfterApp`. */
+    state.pendingSend =
+        composer &&
+        !isComposerMenuOpen(composer) &&
+        (key === '<CR>' || key === '<A-CR>' || key === '<C-CR>' || key === '<D-CR>') &&
+        target instanceof HTMLTextAreaElement &&
+        target.value.trim()
+            ? target
+            : undefined;
     if (key === '<Esc>' && composer && !isComposerMenuOpen(composer)) {
         /** Escape would interrupt a running agent here. In vim it leaves insert mode; `<C-c>` interrupts. */
         swallow(event);
@@ -1621,6 +1642,29 @@ function handleKeyDown(event: KeyboardEvent, services: Readonly<AppServices>) {
         state.typed = [];
     }
     updateIndicator();
+}
+
+/**
+ * After the app handled an Enter in the chat box: when it sent the message, does what the "After
+ * sending a message" setting says.
+ */
+function handleSendAfterApp(event: KeyboardEvent, readAfterSend: () => string) {
+    const target = state.pendingSend;
+    state.pendingSend = undefined;
+    if (!event.isTrusted || !target || event.composedPath()[0] !== target || !event.defaultPrevented) {
+        return;
+    }
+    const afterSend = readAfterSend();
+    if (afterSend === afterSendOptions.stay) {
+        return;
+    }
+    /** Once the app has taken the message, so leaving the box doesn't race the send. */
+    setTimeout(() => {
+        leaveInsertMode(target);
+        if (afterSend === afterSendOptions.nextThread) {
+            switchThread(1);
+        }
+    });
 }
 
 /** Escape in other text boxes, like search, leaves them only when the app didn't use it. */
@@ -1837,7 +1881,13 @@ const helpBindings = {
 } as const;
 
 /** Starts listening for keys. Returns the remover. */
-export function startVim(services: Readonly<AppServices>): () => void {
+export function startVim({
+    services,
+    readAfterSend,
+}: Readonly<{
+    services: Readonly<AppServices>;
+    readAfterSend(): string;
+}>): () => void {
     indicator = createIndicator();
     /** Whatever the app focused before this started, like the chat box, isn't insert mode. */
     const active = findDeepActiveElement();
@@ -1848,6 +1898,8 @@ export function startVim(services: Readonly<AppServices>): () => void {
     const onKeyDown = (event: KeyboardEvent) => handleKeyDown(event, services);
     window.addEventListener('keydown', onKeyDown, {capture: true});
     window.addEventListener('keydown', handleEscapeAfterApp);
+    const onSendAfterApp = (event: KeyboardEvent) => handleSendAfterApp(event, readAfterSend);
+    window.addEventListener('keydown', onSendAfterApp);
     window.addEventListener('pointerdown', handlePointerDown, {capture: true});
     window.addEventListener('focusout', keepSearchOnFocusOut, {capture: true});
     window.addEventListener('focusin', handleFocusIn, {capture: true});
@@ -1855,6 +1907,7 @@ export function startVim(services: Readonly<AppServices>): () => void {
     return () => {
         window.removeEventListener('keydown', onKeyDown, {capture: true});
         window.removeEventListener('keydown', handleEscapeAfterApp);
+        window.removeEventListener('keydown', onSendAfterApp);
         window.removeEventListener('pointerdown', handlePointerDown, {capture: true});
         window.removeEventListener('focusin', handleFocusIn, {capture: true});
         window.removeEventListener('focusout', handleFocusOut, {capture: true});
