@@ -134,7 +134,7 @@ export const commonControls: ReadonlyArray<HelpSection> = [
         ],
     },
     {
-        title: 'In the thread list',
+        title: 'In the thread list (or Review\'s PR list)',
         note: 'Folders fold like code in vim: a closed folder is one line that j and k step over.',
         entries: [
             {
@@ -249,6 +249,38 @@ export const commonControls: ReadonlyArray<HelpSection> = [
                     '<C-p>',
                 ],
                 description: "In a menu's search box: go to the items. <CR> picks the first match",
+            },
+        ],
+    },
+    {
+        title: 'Sections',
+        note: 'Foldable parts of a tab, like the conversations in a Review tab.',
+        entries: [
+            {
+                keys: [
+                    ']]',
+                    '[[',
+                ],
+                description: 'Next / previous section',
+            },
+            {
+                keys: [
+                    'za',
+                    'zo',
+                    'zc',
+                ],
+                description: 'Toggle / open / close it',
+            },
+            {
+                keys: [
+                    'zR',
+                    'zM',
+                ],
+                description: 'Open / close all of them',
+            },
+            {
+                keys: ['i'],
+                description: "Type in the section's reply box",
             },
         ],
     },

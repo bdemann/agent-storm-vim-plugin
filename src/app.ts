@@ -31,7 +31,31 @@ export type SidebarItem = Readonly<{
     folder: Element | undefined;
     /** For a folder, whether it's closed. */
     isCollapsed: boolean;
+    /** For a row, whether it's the thread or PR on screen. */
+    isActive: boolean;
 }>;
+
+/** The activities' sidebars the cursor works in, and how each marks its rows. */
+const sidebarKinds: ReadonlyArray<
+    Readonly<{
+        sidebarTag: string;
+        rowTag: string;
+        isRowActive(row: Element): boolean;
+    }>
+> = [
+    {
+        sidebarTag: 'vir-build-sidebar',
+        rowTag: 'vir-build-thread-row',
+        isRowActive: (row) => row.classList.contains('active'),
+    },
+    {
+        sidebarTag: 'vir-review-sidebar',
+        rowTag: 'vir-review-sidebar-row',
+        isRowActive: (row) => row.hasAttribute('data-active'),
+    },
+];
+
+const sidebarSelector = sidebarKinds.map((kind) => kind.sidebarTag).join(', ');
 
 function isFolderCollapsed(folder: Element) {
     return !!folder.shadowRoot?.querySelector('.collapsing-element.collapsed');
@@ -56,9 +80,12 @@ function isInClosedFolder(element: Element) {
  */
 export function findSidebarItems(): ReadonlyArray<SidebarItem> {
     const panel = findShownActivityPanel();
-    const sidebar =
-        panel && Array.from(walkDeep(panel)).find((element) => element.localName === 'vir-build-sidebar');
-    if (!sidebar) {
+    const elements = panel ? Array.from(walkDeep(panel)) : [];
+    const kind = sidebarKinds.find((candidate) => {
+        return elements.some((element) => element.localName === candidate.sidebarTag);
+    });
+    const sidebar = kind && elements.find((element) => element.localName === kind.sidebarTag);
+    if (!kind || !sidebar) {
         return [];
     }
     const items: SidebarItem[] = [];
@@ -71,9 +98,10 @@ export function findSidebarItems(): ReadonlyArray<SidebarItem> {
                     element: header,
                     folder: element,
                     isCollapsed: isFolderCollapsed(element),
+                    isActive: false,
                 });
             }
-        } else if (element.localName === 'vir-build-thread-row') {
+        } else if (element.localName === kind.rowTag) {
             const row = element.shadowRoot?.querySelector<HTMLElement>('div.row');
             if (row && isRendered(row) && !isInClosedFolder(element)) {
                 items.push({
@@ -81,6 +109,7 @@ export function findSidebarItems(): ReadonlyArray<SidebarItem> {
                     element: row,
                     folder: findComposedAncestor(element, 'vira-collapsible-wrapper'),
                     isCollapsed: false,
+                    isActive: kind.isRowActive(row),
                 });
             }
         }
@@ -88,7 +117,7 @@ export function findSidebarItems(): ReadonlyArray<SidebarItem> {
     return items;
 }
 
-/** The Build sidebar's thread rows on screen, top to bottom. Closed folders' rows are left out. */
+/** The sidebar's rows (Build's threads, Review's PRs) on screen, top to bottom, without closed folders'. */
 export function findThreadRows(): ReadonlyArray<HTMLElement> {
     return findSidebarItems()
         .filter((item) => item.kind === 'thread')
@@ -96,8 +125,8 @@ export function findThreadRows(): ReadonlyArray<HTMLElement> {
 }
 
 /** The thread row of the thread on screen. */
-export function findActiveThreadRow(rows: ReadonlyArray<HTMLElement> = findThreadRows()) {
-    return rows.find((row) => row.classList.contains('active'));
+export function findActiveThreadRow() {
+    return findSidebarItems().find((item) => item.isActive)?.element;
 }
 
 /** The area the thread rows cover, for moving between it and the panes by direction. */
@@ -160,7 +189,7 @@ export function findGroupOf(
 
 /** Whether `element` is in the Build sidebar. */
 export function isInSidebar(element: Element | undefined) {
-    return !!element && !!findComposedAncestor(element, 'vir-build-sidebar');
+    return !!element && !!findComposedAncestor(element, sidebarSelector);
 }
 
 /** What the group's selected tab shows: the light DOM content assigned to its body's slot. */
@@ -175,6 +204,28 @@ export function findGroupScroller(group: PaneGroup): Element | undefined {
     return findGroupContent(group)
         .map((content) => findLargestScrollable(content))
         .find((scroller) => !!scroller);
+}
+
+/** The foldable sections of the group's tab, like Review's conversation threads, top to bottom. */
+export function findGroupSections(group: PaneGroup): ReadonlyArray<HTMLDetailsElement> {
+    return findGroupContent(group).flatMap((content) => {
+        return Array.from(walkDeep(content)).filter(
+            (element): element is HTMLDetailsElement =>
+                element instanceof HTMLDetailsElement && isRendered(element),
+        );
+    });
+}
+
+/** The first text box shown inside `root`, like a review thread's reply box. */
+export function findTextBoxIn(root: Element): HTMLElement | undefined {
+    return Array.from(walkDeep(root)).find(
+        (element): element is HTMLElement =>
+            (element instanceof HTMLTextAreaElement ||
+                (element instanceof HTMLInputElement &&
+                    ['', 'text', 'search'].includes(element.type))) &&
+            !element.disabled &&
+            isRendered(element),
+    );
 }
 
 /** The text box to type in for the group's tab: a chat's message box, a terminal, or an editor. */
@@ -192,7 +243,10 @@ export function findGroupInput(group: PaneGroup): HTMLElement | undefined {
             }
         }
     }
-    return undefined;
+    /** Any other tab's first text box, like a review's reply. */
+    return findGroupContent(group)
+        .map((content) => findTextBoxIn(content))
+        .find((found) => !!found);
 }
 
 /** Every chat message box on screen, anywhere in the page. */

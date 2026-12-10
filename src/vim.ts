@@ -15,6 +15,8 @@ import {
     findGroupInput,
     findGroupOf,
     findGroupQuestion,
+    findGroupSections,
+    findTextBoxIn,
     findNewTabButton,
     findNewThreadButton,
     findGroupScroller,
@@ -234,7 +236,7 @@ function switchThread(offset: number) {
     if (!rows.length) {
         return;
     }
-    const active = findActiveThreadRow(rows);
+    const active = findActiveThreadRow();
     const current = active ? rows.indexOf(active) : -1;
     const next = Math.min(Math.max(current + offset, 0), rows.length - 1);
     const row = rows[next];
@@ -435,6 +437,7 @@ function openNewTabInSplit(edge: SplitEdge, services: Readonly<AppServices>) {
 /** Moves the keys' focus to `group` without focusing anything in it. */
 function focusGroup(group: PaneGroup) {
     markRow(undefined);
+    markSection(undefined);
     blurActive();
     state.currentGroupId = group.groupId;
     flash(group.element);
@@ -506,7 +509,7 @@ function pickInDirection<Candidate extends Readonly<{rect: DOMRect}>>({
 /** Moves to the nearest split, or the sidebar, in `direction`, like vim's `<C-w>h`. */
 function moveWindow(direction: Direction) {
     const groups = findPaneGroups();
-    const isFromSidebar = isInSidebar(findDeepActiveElement());
+    const isFromSidebar = isSidebarCursorShown() || isInSidebar(findDeepActiveElement());
     const sidebarRect = findSidebarRect(findSidebarItems().map((item) => item.element));
     const currentGroup = isFromSidebar ? undefined : findCurrentGroup(groups);
     const from = isFromSidebar ? sidebarRect : currentGroup?.element.getBoundingClientRect();
@@ -535,22 +538,34 @@ function moveWindow(direction: Direction) {
     best?.focus();
 }
 
+/**
+ * Puts the sidebar cursor on `element`. The cursor is the outline, not focus, since some sidebars'
+ * rows, like Review's, can't take focus. Rows that can are focused too.
+ */
 function placeSidebarCursor(element: HTMLElement | undefined) {
     if (element) {
         markRow(element);
-        element.focus({preventScroll: true});
+        if (element.tabIndex >= 0) {
+            element.focus({preventScroll: true});
+        } else {
+            blurActive();
+        }
         element.scrollIntoView({block: 'nearest'});
     }
     updateIndicator();
 }
 
+/** Whether keys go to the sidebar's cursor. */
+function isSidebarCursorShown() {
+    return !!state.markedRow && findSidebarItems().some((item) => item.element === state.markedRow);
+}
+
 /** The sidebar line the cursor is on, with every line. */
 function readSidebarCursor() {
     const items = findSidebarItems();
-    const active = findDeepActiveElement();
     return {
         items,
-        item: items.find((item) => item.element === active),
+        item: items.find((item) => item.element === state.markedRow),
     };
 }
 
@@ -612,8 +627,11 @@ function foldAll(mode: 'open' | 'close') {
 /** `<CR>` and `o`: opens a thread and goes to it, or opens or closes a folder. */
 function activateSidebarCursor() {
     const {item} = readSidebarCursor();
-    if (item?.kind === 'folder') {
+    if (item?.kind === 'folder' && findNewThreadButton(item.folder)) {
         startThreadInCursorFolder();
+    } else if (item?.kind === 'folder') {
+        /** Folders with no new-thread button, like Review's "Already reviewed", just fold. */
+        setFolderOpen(item, 'toggle');
     } else if (item) {
         markRow(undefined);
         item.element.blur();
@@ -642,10 +660,10 @@ function collapseOrParentSidebarCursor() {
     }
 }
 
-/** What `i` types in: the current group's own text box, never another group's. */
+/** What `i` types in: the current section's box, else the current group's own, never another group's. */
 function findPaneInput() {
     const group = findCurrentGroup();
-    return group ? findGroupInput(group) : findAllChatInputs()[0];
+    return findSectionTextBox() || (group ? findGroupInput(group) : findAllChatInputs()[0]);
 }
 
 /** Where an insert command puts the caret, like vim's `i`, `a`, `I`, `A`, `o`, and `O`. */
@@ -717,6 +735,70 @@ function submitQuestion() {
         }),
     );
     return true;
+}
+
+let sectionCursor: HTMLDetailsElement | undefined;
+
+/** Outlines the section `]]` and `[[` are on, like a review thread. */
+function markSection(section: HTMLDetailsElement | undefined) {
+    sectionCursor?.style.removeProperty('outline');
+    sectionCursor?.style.removeProperty('outline-offset');
+    sectionCursor = section;
+    if (section) {
+        section.style.outline = `2px solid ${highlightColor}`;
+        section.style.outlineOffset = '2px';
+    }
+}
+
+/** The current group's sections, and the one the keys act on: the cursor's, else the top one shown. */
+function readSections() {
+    const group = findCurrentGroup();
+    const sections = group ? findGroupSections(group) : [];
+    const top = group?.element.getBoundingClientRect().top ?? 0;
+    const cursor =
+        sectionCursor && sections.includes(sectionCursor)
+            ? sectionCursor
+            : sections.find((section) => section.getBoundingClientRect().bottom > top + 4);
+    return {
+        sections,
+        top,
+        cursor: sectionCursor && sections.includes(sectionCursor) ? sectionCursor : undefined,
+        target: cursor,
+    };
+}
+
+/** `]]` and `[[`: the next or previous section, scrolled to the top. */
+function jumpSection(offset: number) {
+    const {sections, top, cursor} = readSections();
+    const index = cursor
+        ? Math.min(Math.max(sections.indexOf(cursor) + offset, 0), sections.length - 1)
+        : offset > 0
+          ? sections.findIndex((section) => section.getBoundingClientRect().top > top + 4)
+          : sections.findLastIndex((section) => section.getBoundingClientRect().top < top - 4);
+    const section = sections[index];
+    if (section) {
+        markSection(section);
+        section.scrollIntoView({block: 'start'});
+    }
+}
+
+/** `za`, `zo`, `zc` on the current section, and `zR`, `zM` on all of them. */
+function foldSections(mode: 'open' | 'close' | 'toggle', isAll = false) {
+    const {sections, target} = readSections();
+    (isAll ? sections : target ? [target] : []).forEach((section) => {
+        section.open = mode === 'toggle' ? !section.open : mode === 'open';
+    });
+    target?.scrollIntoView({block: 'nearest'});
+}
+
+/** The text box of the section `]]` put the cursor on, opening it so the box shows. */
+function findSectionTextBox() {
+    const {cursor} = readSections();
+    if (!cursor) {
+        return undefined;
+    }
+    cursor.open = true;
+    return findTextBoxIn(cursor);
 }
 
 /** Opens the current group's new-tab menu, where `j`, `k`, and `l` pick what to open. */
@@ -1092,6 +1174,48 @@ export const bindings: ReadonlyArray<Binding> = [
         run: () => scrollTo('bottom'),
     },
     {
+        keys: [']]'],
+        description: 'Next section, like a review conversation',
+        contexts: [KeyContext.Main],
+        run: ({count}) => jumpSection(times(count)),
+    },
+    {
+        keys: ['[['],
+        description: 'Previous section',
+        contexts: [KeyContext.Main],
+        run: ({count}) => jumpSection(-times(count)),
+    },
+    {
+        keys: ['za'],
+        description: 'Open / close the current section',
+        contexts: [KeyContext.Main],
+        run: () => foldSections('toggle'),
+    },
+    {
+        keys: ['zo'],
+        description: 'Open the current section',
+        contexts: [KeyContext.Main],
+        run: () => foldSections('open'),
+    },
+    {
+        keys: ['zc'],
+        description: 'Close the current section',
+        contexts: [KeyContext.Main],
+        run: () => foldSections('close'),
+    },
+    {
+        keys: ['zR'],
+        description: 'Open every section in this tab',
+        contexts: [KeyContext.Main],
+        run: () => foldSections('open', true),
+    },
+    {
+        keys: ['zM'],
+        description: 'Close every section in this tab',
+        contexts: [KeyContext.Main],
+        run: () => foldSections('close', true),
+    },
+    {
         keys: ['gt'],
         description: 'Next tab in this pane, or tab N with a count',
         contexts: appContexts,
@@ -1439,11 +1563,7 @@ function readContext(): KeyContext {
     if (scope !== document) {
         return KeyContext.Menu;
     }
-    const active = findDeepActiveElement();
-    return active instanceof HTMLElement &&
-        findSidebarItems().some((item) => item.element === active)
-        ? KeyContext.Sidebar
-        : KeyContext.Main;
+    return isSidebarCursorShown() ? KeyContext.Sidebar : KeyContext.Main;
 }
 
 function swallow(event: KeyboardEvent) {
@@ -1705,6 +1825,10 @@ function handleFocusIn(event: FocusEvent) {
     if (!(target instanceof HTMLElement)) {
         return;
     }
+    if (state.markedRow && target !== state.markedRow && !state.isKeepingSearch) {
+        /** Focus moved on, like to search: the sidebar cursor is done. */
+        markRow(undefined);
+    }
     const isBlocked =
         isGuarded(target) && !state.isInsertMode && performance.now() >= state.insertGrantUntil;
     /** The app refocuses a chat box when its group shows; that isn't the user moving there. */
@@ -1758,8 +1882,7 @@ function updateIndicator() {
           : isEditable(active)
             ? '-- INSERT --'
             : [
-                  active instanceof HTMLElement &&
-                  findSidebarItems().some((item) => item.element === active)
+                  isSidebarCursorShown()
                       ? '-- THREADS --'
                       : '-- NORMAL --  ? help',
                   state.typed.join(''),

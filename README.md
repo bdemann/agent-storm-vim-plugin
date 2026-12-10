@@ -36,7 +36,7 @@ In Settings > Plugins > Vim:
 - **Normal**: the default. Keys below apply. The app focuses the chat box whenever a chat shows; the plugin takes that focus back, so nothing types into it until you enter insert mode.
 - **Insert**: `i` or `a` (or a mouse click on the chat box or a terminal) to type there. `<Esc>` or `<C-[>` leaves. Escape no longer interrupts a running agent from the chat box; use `<C-c>` in normal mode. Escape still closes the chat box's `/` menu first.
 - **Terminal / Editor**: insert mode in a terminal or a code editor like the Notes tab (which can run its own vim keys). It gets every key, Escape included. Escape twice quickly (within 400 ms) leaves, and so does `<C-\><C-n>`, as in Neovim.
-- **Threads**: `<C-h>` from the leftmost pane moves a cursor into the thread list. `j` `k` move it (a closed folder is one line), `<CR>` `o` open the thread and go back to its pane or start a new thread in a folder, `O` starts a new thread in the cursor's folder, `za` `zo` `zc` `zR` `zM` fold, `h` `l` close and open folders like a file tree, `<Esc>` or `<C-l>` go back without opening.
+- **Threads**: `<C-h>` from the leftmost pane moves a cursor into the thread list, or Review's PR list. `j` `k` move it (a closed folder is one line), `<CR>` `o` open the thread and go back to its pane or start a new thread in a folder, `O` starts a new thread in the cursor's folder, `za` `zo` `zc` `zR` `zM` fold, `h` `l` close and open folders like a file tree, `<Esc>` or `<C-l>` go back without opening.
 - **Hints**: after `f`, type a hint's letters to click it. `<Esc>` cancels.
 
 The bottom-right corner shows the mode and any keys typed so far. Press `?` for the full list.
@@ -64,6 +64,7 @@ The bottom-right corner shows the mode and any keys typed so far. Press `?` for 
 | `gi` | Back to the last text box |
 | `/` | Search threads. `<CR>` keeps the search and moves to the results; `<Esc>` clears it |
 | `f` `F` `gh` | Hints to click, right-click (including things that only have a right-click menu), hover |
+| `]]` `[[` | Next, previous section (foldable parts of a tab, like Review conversations); `za` `zo` `zc` `zR` `zM` fold them, `i` types in the section's reply box |
 | `gs`, `{n}gs` | Next activity in the strip, activity n |
 | `H` `L` | Back, forward |
 | `yy` | Copy the page's link |
