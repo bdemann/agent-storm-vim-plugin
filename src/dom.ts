@@ -14,6 +14,36 @@ function isMenu(popover: Element) {
 }
 
 /**
+ * Whether an open popover can be seen. Some stay open while hidden, like a dropdown kept ready,
+ * and those mustn't take the keys.
+ */
+function isShownPopover(popover: Element) {
+    const rect = popover.getBoundingClientRect();
+    const style = getComputedStyle(popover);
+    return (
+        rect.width >= 1 &&
+        rect.height >= 1 &&
+        style.visibility !== 'hidden' &&
+        style.display !== 'none' &&
+        Number(style.opacity) > 0.05 &&
+        findMenuItemsShown(popover)
+    );
+}
+
+/** Whether any of the popover's menu items take up room on screen. */
+function findMenuItemsShown(popover: Element) {
+    for (const element of walkRendered(popover)) {
+        if (element.matches('[role="menuitem"], [role="option"]')) {
+            const rect = element.getBoundingClientRect();
+            if (rect.width >= 1 && rect.height >= 1) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/**
  * What keys and hints act within: an open modal dialog or menu, which makes the rest of the page
  * unreachable, or else the whole document.
  */
@@ -24,6 +54,7 @@ export function findScopeRoot(): Element | Document {
             (element instanceof HTMLDialogElement && element.matches(':modal')) ||
             (element.hasAttribute('popover') &&
                 element.matches(':popover-open') &&
+                isShownPopover(element) &&
                 isMenu(element))
         ) {
             /** The last one is on top. */
