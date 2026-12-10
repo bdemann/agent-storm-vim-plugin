@@ -74,6 +74,7 @@ In a menu: `j` `k` move, `l` picks, `h` closes. A count before a key repeats it:
 
 ## Limits
 
+- Vimium, or another vim-keys browser extension, takes keys before the page sees them, so the plugin's keys seem to do nothing. Exclude Agent Storm's address in the extension's options (in Vimium: "Excluded URLs and keys", such as `https://localhost:41880/*`).
 - Keys typed inside an iframe, such as the Viewer and Files panes, never reach the plugin. Use `<C-h/l>` before focus goes in, or click out.
 - Browsers keep some keys for themselves, like `<C-w>` in a normal browser tab. The `<C-h/j/k/l>` forms work there.
 - It reads the app's markup (element names and classes), so a change to that markup can break a key until `src/app.ts` follows it.
