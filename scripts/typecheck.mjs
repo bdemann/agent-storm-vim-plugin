@@ -4,7 +4,8 @@
  *
  *     node scripts/typecheck.mjs [agent-storm checkout] [ref]
  *
- * Defaults: `../agent-storm-work/dev` (or `$AGENT_STORM_CHECKOUT`) and `origin/dev`. The ref's
+ * Defaults: the first `agent-storm-work/dev` found beside this repo or beside its worktrees' folder
+ * (or `$AGENT_STORM_CHECKOUT`) and `origin/dev`. The ref's
  * `packages/` and `configs/` folders are copied once per commit into `.agent-storm-types/`, with
  * its Prisma client generated there. Its imports of third-party packages resolve through the
  * `node_modules` of the repo's worktree whose commit is nearest the ref (or
@@ -22,7 +23,14 @@ import {fileURLToPath} from 'node:url';
 
 const here = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const checkout = resolve(
-    process.argv[2] || process.env.AGENT_STORM_CHECKOUT || join(here, '../agent-storm-work/dev'),
+    process.argv[2] ||
+        process.env.AGENT_STORM_CHECKOUT ||
+        /** A plain clone sits beside agent-storm-work, a worktree one folder deeper. */
+        [
+            join(here, '../agent-storm-work/dev'),
+            join(here, '../../agent-storm-work/dev'),
+        ].find((candidate) => existsSync(candidate)) ||
+        join(here, '../agent-storm-work/dev'),
 );
 const ref = process.argv[3] || 'origin/dev';
 
